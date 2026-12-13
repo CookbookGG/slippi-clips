@@ -14,13 +14,14 @@ const limited = (requests: ClipRequest[], limit: number): LimitedRequests => ({
   truncated: requests.length > limit,
 })
 
-export const toRequests = async (args: RenderClipsArgs): Promise<LimitedRequests> => {
+export const toRequests = async (args: RenderClipsArgs, defaultReplays: string[]): Promise<LimitedRequests> => {
   const { clips, clipsPath, queuePath, sql } = args
+  const replays = args.replays ?? defaultReplays
   const limit = args.maxClips ?? MAX_MCP_CLIPS
   if ([clips, clipsPath, queuePath, sql].filter((source) => source !== undefined).length !== 1)
     throw new Error('pass exactly one of clips, clipsPath, queuePath or sql')
   if (clips !== undefined) return limited(clips.map((clip) => ({ ...clip, label: clip.label ?? null })), limit)
-  if (clipsPath !== undefined) return limited(await requestsFromClips(clipsPath, args.replays), limit)
+  if (clipsPath !== undefined) return limited(await requestsFromClips(clipsPath, replays), limit)
   if (queuePath !== undefined) return limited(await requestsFromQueue(queuePath), limit)
-  return requestsFromQuery({ sql: sql!, replays: args.replays, padBefore: args.padBefore, padAfter: args.padAfter, maxClips: limit })
+  return requestsFromQuery({ sql: sql!, replays, padBefore: args.padBefore, padAfter: args.padAfter, maxClips: limit })
 }

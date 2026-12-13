@@ -1,61 +1,49 @@
-import { createRequire } from 'node:module'
-import { mkdir, readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { locateWindowsFolders, type WindowsFolders } from './dolphin/locateWindowsFolders.js'
-import { toWindowsPath, toWslPath, isOnWindowsDrive } from './utils/paths/wsl.js'
+import { mkdir } from 'node:fs/promises'
+import type { Platform } from './platform/types.js'
+import { requireDolphinExe, requireFfmpeg, requireIsoPath } from './settings/requireSettings.js'
+import type { Settings } from './settings/types.js'
+import { userError } from './utils/errors/userError.js'
+import { fingerprintExe } from './utils/fs/fingerprint.js'
 
 export type RenderEnvironment = {
+  platform: Platform
   renderRoot: string
   clipsDir: string
-  playbackDir: string
+  dolphinExe: string
   isoPath: string
   ffmpeg: string
   dolphinFingerprint: string
   showWindow: boolean
 }
 
-export const DOLPHIN_EXE = 'Slippi Dolphin.exe'
-
-const bundledFfmpeg = (): string => createRequire(import.meta.url)('ffmpeg-static') as string
-
-const readLauncherIsoPath = async (launcherDir: string): Promise<string> => {
-  const isoPath = JSON.parse(await readFile(join(launcherDir, 'Settings'), 'utf8'))?.settings?.isoPath
-  if (typeof isoPath !== 'string' || isoPath === '') throw new Error('no Melee ISO path in the Slippi Launcher settings; set SLCLIP_ISO')
-  return isoPath
-}
-
-const resolveIsoPath = async (launcherDir: string): Promise<string> => {
-  const configured = process.env.SLCLIP_ISO ?? (await readLauncherIsoPath(launcherDir))
-  return toWindowsPath(await toWslPath(configured))
-}
-
-const fingerprintExe = async (playbackDir: string): Promise<string> => {
-  const stats = await stat(join(playbackDir, DOLPHIN_EXE))
-  return `${stats.size}-${Math.trunc(stats.mtimeMs)}`
-}
-
-const resolveRenderRoot = async (folders: WindowsFolders): Promise<string> => {
-  const renderRoot = process.env.SLCLIP_RENDER_ROOT ?? join(folders.localAppData, 'slippi-clips', 'render')
-  if (!isOnWindowsDrive(renderRoot)) throw new Error(`the render root must be on a Windows drive: ${renderRoot}`)
+const resolveRenderRoot = async (platform: Platform): Promise<string> => {
+  const renderRoot = process.env.SLCLIP_RENDER_ROOT ?? (await platform.defaultRenderRoot())
+  platform.assertRenderRoot(renderRoot)
   await mkdir(renderRoot, { recursive: true })
   return renderRoot
 }
 
-export const resolveEnvironment = async (): Promise<RenderEnvironment> => {
-  const folders = await locateWindowsFolders()
-  const launcherDir = join(folders.appData, 'Slippi Launcher')
-  const playbackDir = process.env.SLCLIP_PLAYBACK_DIR ?? join(launcherDir, 'playback')
-  const home = process.env.SLCLIP_HOME ?? join(homedir(), '.slippi-clips')
-  const clipsDir = process.env.SLCLIP_DIR ?? join(home, 'clips')
-  await mkdir(clipsDir, { recursive: true })
+const resolveClipsDir = async (settings: Settings): Promise<string> => {
+  const clipsDir = await settings.platform.toLocalPath(settings.values.cacheDir.value!)
+  await mkdir(clipsDir, { recursive: true }).catch((error: Error) => {
+    throw userError(`cannot create the cache folder ${clipsDir}: ${error.message}`, 'set cacheDir (or SLCLIP_CACHE_DIR) to a writable folder')
+  })
+  return clipsDir
+}
+
+export const resolveEnvironment = async (settings: Settings): Promise<RenderEnvironment> => {
+  const { platform } = settings
+  const dolphinExe = await platform.toLocalPath(await requireDolphinExe(settings))
+  const isoPath = await requireIsoPath(settings)
+  const ffmpeg = await requireFfmpeg(settings)
   return {
-    renderRoot: await resolveRenderRoot(folders),
-    clipsDir,
-    playbackDir,
-    isoPath: await resolveIsoPath(launcherDir),
-    ffmpeg: process.env.SLCLIP_FFMPEG ?? bundledFfmpeg(),
-    dolphinFingerprint: await fingerprintExe(playbackDir),
+    platform,
+    renderRoot: await resolveRenderRoot(platform),
+    clipsDir: await resolveClipsDir(settings),
+    dolphinExe,
+    isoPath: await platform.toDolphinPath(await platform.toLocalPath(isoPath)),
+    ffmpeg,
+    dolphinFingerprint: await fingerprintExe(dolphinExe),
     showWindow: process.env.SLCLIP_SHOW_WINDOW === '1',
   }
 }

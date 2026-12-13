@@ -1,4 +1,5 @@
 import { parseArgs } from 'node:util'
+import type { Flags } from '../settings/types.js'
 
 const options = {
   label: { type: 'string' },
@@ -11,6 +12,12 @@ const options = {
   'pad-after': { type: 'string' },
   limit: { type: 'string' },
   db: { type: 'string' },
+  json: { type: 'boolean' },
+  'dolphin-exe': { type: 'string' },
+  'dolphin-user-dir': { type: 'string' },
+  iso: { type: 'string' },
+  'cache-dir': { type: 'string' },
+  ffmpeg: { type: 'string' },
 } as const
 
 const toNumber = (value: string | undefined, name: string): number | undefined => {
@@ -59,6 +66,15 @@ export const parseCommandLine = (args: string[]) => {
     padAfter: toNumber(values['pad-after'], '--pad-after'),
     limit: toNumber(values.limit, '--limit'),
     db: values.db,
+    json: values.json ?? false,
+    flags: {
+      dolphinExe: values['dolphin-exe'],
+      dolphinUserDir: values['dolphin-user-dir'],
+      isoPath: values.iso,
+      cacheDir: values['cache-dir'],
+      replays: values.replays,
+      ffmpeg: values.ffmpeg,
+    } satisfies Flags,
   }
 }
 

@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import type { ClipRequest } from '../types.js'
 import { resolveReplayPaths, type ReplayPaths } from '../replay/locateReplays.js'
-import { toWslPath } from '../utils/paths/wsl.js'
+import { toLocalPath } from '../platform/index.js'
+import { readText } from '../utils/fs/readText.js'
 
 const SUPPORTED_VERSION = 2
 
@@ -31,8 +31,8 @@ export const toRequestsFromList = (list: ClipList, replayPaths: ReplayPaths, pad
     posterFrame: startFrame + padBefore,
   }))
 
-export const resolveClipList = async (list: ClipList, replayFolders: readonly string[] | undefined, padBefore = 0): Promise<ClipRequest[]> =>
+export const resolveClipList = async (list: ClipList, replayFolders: readonly string[], padBefore = 0): Promise<ClipRequest[]> =>
   toRequestsFromList(list, await resolveReplayPaths(list.clips.map((clip) => clip.file), replayFolders), padBefore)
 
-export const requestsFromClips = async (clipsPath: string, replayFolders: readonly string[] | undefined): Promise<ClipRequest[]> =>
-  resolveClipList(parseClipList(await readFile(await toWslPath(clipsPath), 'utf8')), replayFolders)
+export const requestsFromClips = async (clipsPath: string, replayFolders: readonly string[]): Promise<ClipRequest[]> =>
+  resolveClipList(parseClipList(await readText(await toLocalPath(clipsPath), 'clip list')), replayFolders)

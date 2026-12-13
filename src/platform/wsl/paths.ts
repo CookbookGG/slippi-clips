@@ -1,5 +1,5 @@
 import { resolve } from 'node:path'
-import { run } from '../process/run.js'
+import { run } from '../../utils/process/run.js'
 
 const WINDOWS_PATH = /^[a-zA-Z]:[\\/]/
 
