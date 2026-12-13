@@ -1,38 +1,38 @@
-import { join } from 'node:path'
-import { DOLPHIN_EXE } from '../config.js'
+import type { DolphinProcess, LaunchSpec, Platform } from '../platform/types.js'
 import { delay } from '../utils/async/delay.js'
-import { spawnLines } from '../utils/process/spawnLines.js'
+import { stopOnTermination } from './stopOnTermination.js'
 import { watchPlayback } from './watchPlayback.js'
 
 export type DolphinRun = {
-  workerDir: string
-  windowsQueuePath: string
-  windowsIsoPath: string
+  platform: Platform
+  spec: Omit<LaunchSpec, 'onLine'>
   endFrame: number
   timeoutMs: number
-  kill: () => Promise<void>
+  hideSeconds: number | null
 }
 
 const GRACE_AFTER_END_MS = 1500
 
 const EXIT_WAIT_MS = 15000
 
-const startDolphin = (options: DolphinRun, onLine: (line: string) => void) =>
-  spawnLines(
-    join(options.workerDir, DOLPHIN_EXE),
-    ['-i', options.windowsQueuePath, '-e', options.windowsIsoPath, '-b', '--cout'],
-    options.workerDir,
-    onLine,
-  )
+const hideInBackground = (options: DolphinRun, spec: LaunchSpec, dolphin: DolphinProcess): void => {
+  if (options.hideSeconds === null) return
+  void options.platform.hideWindows(spec, dolphin, options.hideSeconds).catch((error) => console.error(`could not hide Dolphin: ${error}`))
+}
 
 export const runDolphin = async (options: DolphinRun): Promise<void> => {
   const watch = watchPlayback(options.endFrame)
-  const dolphin = startDolphin(options, watch.onLine)
+  const spec = { ...options.spec, onLine: watch.onLine }
+  await options.platform.stopLeftovers(spec.exe)
+  const dolphin = await options.platform.launch(spec)
+  const unregister = stopOnTermination(dolphin)
+  hideInBackground(options, spec, dolphin)
   const finished = watch.reachedEnd.then(() => delay(GRACE_AFTER_END_MS))
   try {
     await Promise.race([finished, dolphin.exited, delay(options.timeoutMs)])
   } finally {
-    await options.kill()
+    unregister()
+    await dolphin.stop()
     await Promise.race([dolphin.exited, delay(EXIT_WAIT_MS).then(dolphin.abandon)])
   }
   const lastFrame = watch.lastFrame()

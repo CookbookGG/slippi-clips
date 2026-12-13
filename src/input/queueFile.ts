@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
 import type { ClipRequest } from '../types.js'
-import { toWslPath } from '../utils/paths/wsl.js'
+import { toLocalPath } from '../platform/index.js'
+import { readText } from '../utils/fs/readText.js'
 
 const queueSchema = z.object({
   queue: z.array(
@@ -15,7 +15,7 @@ const queueSchema = z.object({
 })
 
 export const requestsFromQueue = async (queuePath: string): Promise<ClipRequest[]> => {
-  const content = await readFile(await toWslPath(queuePath), 'utf8')
+  const content = await readText(await toLocalPath(queuePath), 'queue file')
   return queueSchema.parse(JSON.parse(content)).queue.map(({ path, startFrame, endFrame, label }) => ({
     replay: path,
     startFrame,

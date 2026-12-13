@@ -8,7 +8,7 @@ import { parseClipList, resolveClipList } from './clipsFile.js'
 
 export type QueryOptions = {
   sql: string
-  replays?: string[]
+  replays: string[]
   padBefore?: number
   padAfter?: number
   maxClips?: number

@@ -9,7 +9,11 @@ slclip clips <clips.json> [--replays folder...] [--limit n]
 slclip queue <queue.json> [--limit n]
 slclip query "<select>" [--replays folder...] [--pad-before n] [--pad-after n] [--limit n] [--db file]
 
-common options: [--jobs 1..4] [--dry-run] [--keep-raw]`
+slclip config [--json]
+slclip doctor [--json] [--replays folder...]
+
+common options: [--jobs 1..4] [--dry-run] [--keep-raw]
+settings flags: [--dolphin-exe path] [--dolphin-user-dir path] [--iso path] [--cache-dir path] [--ffmpeg path]`
 
 const required = (value: string | undefined, name: string): string => {
   if (value === undefined) throw new Error(`missing ${name}\n${USAGE}`)
@@ -24,14 +28,16 @@ const clipRequest = ({ positionals, label, posterFrame }: CommandLine): ClipRequ
   posterFrame,
 })
 
-const loaders: Record<string, (line: CommandLine) => Promise<ClipRequest[]>> = {
+type Loader = (line: CommandLine, replays: string[]) => Promise<ClipRequest[]>
+
+const loaders: Record<string, Loader> = {
   clip: async (line) => [clipRequest(line)],
-  clips: async (line) => (await requestsFromClips(required(line.positionals[0], 'clips path'), line.replays)).slice(0, line.limit),
+  clips: async (line, replays) => (await requestsFromClips(required(line.positionals[0], 'clips path'), replays)).slice(0, line.limit),
   queue: async (line) => (await requestsFromQueue(required(line.positionals[0], 'queue path'))).slice(0, line.limit),
-  query: async (line) => {
+  query: async (line, replays) => {
     const { requests, truncated } = await requestsFromQuery({
       sql: required(line.positionals[0], 'select statement'),
-      replays: line.replays,
+      replays,
       padBefore: line.padBefore,
       padAfter: line.padAfter,
       maxClips: line.limit,
@@ -42,4 +48,4 @@ const loaders: Record<string, (line: CommandLine) => Promise<ClipRequest[]>> = {
   },
 }
 
-export const loadRequests = (command: string, line: CommandLine): Promise<ClipRequest[]> | null => loaders[command]?.(line) ?? null
+export const loadRequests = (command: string, line: CommandLine, replays: string[]): Promise<ClipRequest[]> | null => loaders[command]?.(line, replays) ?? null

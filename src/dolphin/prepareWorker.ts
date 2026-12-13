@@ -1,21 +1,22 @@
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { DOLPHIN_EXE, type RenderEnvironment } from '../config.js'
+import { basename, dirname, join } from 'node:path'
+import type { RenderEnvironment } from '../config.js'
 import { stringifyIni } from '../utils/ini/stringifyIni.js'
 import { dolphinIni, gameIni, gfxIni } from './dolphinConfig.js'
 
 const FINGERPRINT_FILE = 'fingerprint'
 
-const isCloned = (name: string): boolean =>
-  name === DOLPHIN_EXE || name.toLowerCase().endsWith('.dll') || ['portable.txt', 'Sys', 'Languages'].includes(name)
+const isCloned = (exeName: string) => (name: string): boolean =>
+  name === exeName || name.toLowerCase().endsWith('.dll') || ['portable.txt', 'Sys', 'Languages'].includes(name)
 
 const cloneInstall = async (env: RenderEnvironment, workerDir: string): Promise<void> => {
   const current = await readFile(join(workerDir, FINGERPRINT_FILE), 'utf8').catch(() => '')
   if (current === env.dolphinFingerprint) return
   await rm(workerDir, { recursive: true, force: true })
   await mkdir(workerDir, { recursive: true })
-  const names = (await readdir(env.playbackDir)).filter(isCloned)
-  await Promise.all(names.map((name) => cp(join(env.playbackDir, name), join(workerDir, name), { recursive: true })))
+  const playbackDir = dirname(env.dolphinExe)
+  const names = (await readdir(playbackDir)).filter(isCloned(basename(env.dolphinExe)))
+  await Promise.all(names.map((name) => cp(join(playbackDir, name), join(workerDir, name), { recursive: true })))
   await writeFile(join(workerDir, FINGERPRINT_FILE), env.dolphinFingerprint)
 }
 
@@ -30,6 +31,6 @@ const writeSettings = async (workerDir: string): Promise<void> => {
 }
 
 export const prepareWorker = async (env: RenderEnvironment, workerDir: string): Promise<void> => {
-  await cloneInstall(env, workerDir)
+  if (env.platform.clonesInstall) await cloneInstall(env, workerDir)
   await writeSettings(workerDir)
 }
