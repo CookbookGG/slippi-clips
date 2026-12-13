@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import { clipPaths, META_FILE } from '../cache/clipPaths.js'
+import { readCached } from '../cache/readCached.js'
 import { withStaging } from '../cache/publishClip.js'
 import type { RenderEnvironment } from '../config.js'
 import { claimWorker } from '../dolphin/claimWorker.js'
+import { withRenderLock } from '../lock/withRenderLock.js'
 import { prepareWorker } from '../dolphin/prepareWorker.js'
 import { countTimelineFrames } from '../encode/countFrames.js'
 import { encodeClip } from '../encode/encodeClip.js'
@@ -48,7 +50,9 @@ const renderOnWorker = async (env: RenderEnvironment, job: RenderJob, workerDir:
   }
 }
 
-export const renderOne = async (env: RenderEnvironment, job: RenderJob, keepRaw: boolean): Promise<ClipMeta> => {
+const renderLocked = async (env: RenderEnvironment, job: RenderJob, keepRaw: boolean): Promise<ClipMeta> => {
+  const cached = await readCached(clipPaths(env.clipsDir, job.hash))
+  if (cached !== null) return cached
   await assertDiskSpace(env.renderRoot)
   const worker = await claimWorker(env.renderRoot)
   try {
@@ -59,3 +63,6 @@ export const renderOne = async (env: RenderEnvironment, job: RenderJob, keepRaw:
     await worker.release()
   }
 }
+
+export const renderOne = (env: RenderEnvironment, job: RenderJob, keepRaw: boolean): Promise<ClipMeta> =>
+  withRenderLock(env.clipsDir, () => renderLocked(env, job, keepRaw))
