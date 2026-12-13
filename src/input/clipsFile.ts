@@ -14,6 +14,7 @@ const clipsSchema = z.object({
       startFrame: z.number(),
       endFrame: z.number(),
       label: z.string().nullish(),
+      interactionFrame: z.number().optional(),
     }),
   ),
 })
