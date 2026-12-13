@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { resolveEnvironment } from '../config.js'
+import { loadSettings } from '../settings/loadSettings.js'
 import { renderClips } from '../render/renderClips.js'
 import { errorMessage } from '../utils/errors/message.js'
 import { renderClipsInput } from './schema.js'
@@ -20,9 +21,10 @@ export const registerRenderTool = (server: McpServer): void => {
     },
     async (args, extra) => {
       try {
-        const { requests, truncated } = await toRequests(args)
+        const settings = await loadSettings()
+        const { requests, truncated } = await toRequests(args, settings.values.replays.value ?? [])
         const progressToken = extra._meta?.progressToken
-        const results = await renderClips(await resolveEnvironment(), requests, {
+        const results = await renderClips(await resolveEnvironment(settings), requests, {
           jobs: 2,
           keepRaw: false,
           dryRun: args.dryRun ?? false,
