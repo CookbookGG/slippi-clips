@@ -1,0 +1,38 @@
+import { readFile } from 'node:fs/promises'
+import { z } from 'zod'
+import type { ClipRequest } from '../types.js'
+import { resolveReplayPaths, type ReplayPaths } from '../replay/locateReplays.js'
+import { toWslPath } from '../utils/paths/wsl.js'
+
+const SUPPORTED_VERSION = 2
+
+const clipsSchema = z.object({
+  version: z.literal(SUPPORTED_VERSION),
+  clips: z.array(
+    z.object({
+      file: z.string(),
+      startFrame: z.number(),
+      endFrame: z.number(),
+      label: z.string().nullish(),
+    }),
+  ),
+})
+
+export type ClipList = z.infer<typeof clipsSchema> & { truncated?: boolean }
+
+export const parseClipList = (content: string): ClipList => clipsSchema.parse(JSON.parse(content))
+
+export const toRequestsFromList = (list: ClipList, replayPaths: ReplayPaths, padBefore = 0): ClipRequest[] =>
+  list.clips.map(({ file, startFrame, endFrame, label }) => ({
+    replay: replayPaths[file],
+    startFrame,
+    endFrame,
+    label: label ?? null,
+    posterFrame: startFrame + padBefore,
+  }))
+
+export const resolveClipList = async (list: ClipList, replayFolders: readonly string[] | undefined, padBefore = 0): Promise<ClipRequest[]> =>
+  toRequestsFromList(list, await resolveReplayPaths(list.clips.map((clip) => clip.file), replayFolders), padBefore)
+
+export const requestsFromClips = async (clipsPath: string, replayFolders: readonly string[] | undefined): Promise<ClipRequest[]> =>
+  resolveClipList(parseClipList(await readFile(await toWslPath(clipsPath), 'utf8')), replayFolders)
